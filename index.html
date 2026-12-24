@@ -27,7 +27,30 @@ function go(n){if(n<0||n>data.pages.length)return;current=n;render();$('page').a
 function renderLetters(){$('letterCount').textContent=`(${data.letters.length})`;$('letters').innerHTML=data.letters.length?data.letters.slice().reverse().map(l=>`<article class="letter"><strong>♡ ${escapeHtml(l.name||'匿名')}</strong><p>${escapeHtml(l.text)}</p><small>${escapeHtml(l.date||'')}</small></article>`).join(''):'<p class="hint">還沒有信件，寫下第一封吧。</p>'}
 $('prev').onclick=()=>go(current-1);$('next').onclick=()=>go(current+1);$('addPage').onclick=()=>{data.pages.push({title:'新的回憶',body:'',photos:[]});current=data.pages.length;changed()};$('editCover').onclick=()=>{$('coverTitle').value=data.title;$('coverTo').value=data.to;$('coverQuote').value=data.quote;$('coverModal').classList.add('open')};$('cancelCover').onclick=()=>$('coverModal').classList.remove('open');$('saveCover').onclick=()=>{data.title=$('coverTitle').value.trim()||'給你的回憶書';data.to=$('coverTo').value.trim();data.quote=$('coverQuote').value.trim();$('coverModal').classList.remove('open');changed()};
 $('sendLetter').onclick=()=>{const text=$('letterText').value.trim();if(!text){say('先寫下一點想說的話吧 ♡');return}data.letters.push({name:$('letterName').value.trim()||'匿名',text,date:new Date().toLocaleString('zh-TW')});$('letterText').value='';changed();say('信已經放進回憶書裡了 ♡')};$('shareBtn').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);say('共編網址已複製！傳給朋友即可開啟。')}catch(e){prompt('複製這個網址分享給朋友：',location.href)}};
-$('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='回憶書備份.json';a.click();URL.revokeObjectURL(a.href)};$('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{data=normalize(JSON.parse(await f.text()));current=0;changed();say('備份匯入成功。')}catch(err){say('檔案格式不正確，無法匯入。')}e.target.value=''};
+
+$('exportBtn').onclick=()=>{
+  try {
+    const blob = new Blob(
+      [JSON.stringify(data, null, 2)],
+      {type:'application/json'}
+    );
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '回憶書備份.json';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    say('已嘗試匯出備份，請檢查下載項目。');
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+      a.remove();
+    }, 2000);
+  } catch (e) {
+    say('匯出失敗，請截圖給我。');
+  }
+};
+const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='回憶書備份.json';a.click();URL.revokeObjectURL(a.href)};$('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{data=normalize(JSON.parse(await f.text()));current=0;changed();say('備份匯入成功。')}catch(err){say('檔案格式不正確，無法匯入。')}e.target.value=''};
 $('uploadPhotos').onclick=async()=>{if(current===0){say('請先翻到一個內頁，再加入照片。');return}const files=[...$('photoInput').files];if(!files.length){say('請先選擇照片。');return}for(const f of files){if(!f.type.startsWith('image/'))continue;if(f.size>8*1024*1024){say('單張照片請小於 8 MB。');continue}try{let url;if(cloudEnabled){const path=`${bookId}/${crypto.randomUUID()}-${f.name.replace(/[^\w.\-\u4e00-\u9fff]/g,'_')}`;const {error}=await supa.storage.from('memory-photos').upload(path,f,{upsert:false,contentType:f.type});if(error)throw error;const {data:pub}=supa.storage.from('memory-photos').getPublicUrl(path);url=pub.publicUrl}else{url=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f)})}data.pages[current-1].photos.push({url,caption:f.name,path:cloudEnabled?url.split('/memory-photos/')[1]:null})}catch(err){say('照片加入失敗：'+(err.message||'請確認雲端設定'))}}$('photoInput').value='';changed();say('照片已加入目前頁面。')};
 $('cloudSetup').onclick=()=>{$('cloudModal').classList.add('open');$('sbUrl').value=localStorage.getItem('mb_sb_url')||'';$('sbKey').value=localStorage.getItem('mb_sb_key')||''};$('cancelCloud').onclick=()=>$('cloudModal').classList.remove('open');
 $('saveCloud').onclick=async()=>{const url=$('sbUrl').value.trim().replace(/\/$/,'');const key=$('sbKey').value.trim();if(!url.startsWith('https://')||!key){say('請輸入有效的 Supabase 專案網址和 publishable/anon key。');return}localStorage.setItem('mb_sb_url',url);localStorage.setItem('mb_sb_key',key);try{await loadSupabase();$('cloudModal').classList.remove('open');say('雲端已連接。正在同步這本書…')}catch(e){cloudEnabled=false;say('連線失敗：請確認已依 README 建立資料表、RLS 政策與 Storage bucket。');$('cloudStatus').textContent=e.message||String(e)}};
